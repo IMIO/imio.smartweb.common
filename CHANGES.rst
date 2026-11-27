@@ -5,7 +5,15 @@ Changelog
 2.0.1 (unreleased)
 ------------------
 
-- Nothing changed yet.
+- Let collective.taxonomy's ``TaxonomySelectWidget`` run on z3c.form 6.2, which
+  SmartWeb pins for the collective.autopublishing control panel. z3c.form 6.2
+  computes ``selectedItems`` and ``notselectedItems`` in read-only properties,
+  which collective.taxonomy 4.0.0 still assigns in ``update()``: every view and
+  form with a taxonomy field failed with ``AttributeError: property
+  'selectedItems' of 'TaxonomySelectWidget' object has no setter``. Only that
+  widget now accepts, and drops, the assignment; z3c.form's own widgets stay as
+  6.2 made them.
+  [boulch]
 
 
 2.0.0 (2026-11-19)

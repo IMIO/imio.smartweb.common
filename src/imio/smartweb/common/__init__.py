@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 
 from Acquisition import aq_base
+from collective.taxonomy.widget import TaxonomySelectWidget
+from inspect import getattr_static
 from lxml import etree
 from plone.app.dexterity.behaviors.metadata import ICategorization
 from plone.app.dexterity.textindexer.utils import searchable
@@ -141,3 +143,43 @@ def patched_export_record(self, record):
 
 
 RegistryExporter.exportRecord = patched_export_record
+
+
+def _drop_assigned_selection(widget, value):
+    """Drop what TaxonomySelectWidget.update() assigns: the very selection the
+    property computes, from the same value."""
+
+
+def patch_taxonomy_select_widget():
+    """Let collective.taxonomy's widget run on z3c.form 6.2.
+
+    z3c.form 6.2 computes ``selectedItems`` and ``notselectedItems`` of an
+    OrderedSelectWidget from its current value, in read-only properties, so
+    that a value set after ``update()`` shows: the subwidgets of an
+    ObjectWidget, which the collective.autopublishing control panel needs
+    (https://github.com/zopefoundation/z3c.form/pull/139). collective.taxonomy
+    4.0.0's ``TaxonomySelectWidget.update()`` still assigns both, with what
+    those properties compute: ``AttributeError: property 'selectedItems' of
+    'TaxonomySelectWidget' object has no setter`` on every view and form with
+    a taxonomy field.
+
+    TaxonomySelectWidget alone gets the same properties, with a setter that
+    drops what ``update()`` assigns; z3c.form's and plone.app.z3cform's own
+    widgets stay as 6.2 made them. Nothing changes on a z3c.form that keeps
+    plain attributes (< 6.2), nor once collective.taxonomy defines them itself.
+    """
+    for name in ("selectedItems", "notselectedItems"):
+        computed = getattr_static(TaxonomySelectWidget, name, None)
+        if (
+            isinstance(computed, property)
+            and computed.fset is None
+            and name not in vars(TaxonomySelectWidget)
+        ):
+            setattr(
+                TaxonomySelectWidget,
+                name,
+                property(computed.fget, _drop_assigned_selection, doc=computed.__doc__),
+            )
+
+
+patch_taxonomy_select_widget()
