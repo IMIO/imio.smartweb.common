@@ -15,6 +15,15 @@ Changelog
   6.2 made them.
   [boulch]
 
+- ``ban_physicalpath`` can ban through the invalidation proxy of the cloud-vinyl
+  operator (Kubernetes), with ``CACHING_SERVERS_TYPE=cloud-vinyl``. That proxy
+  wants a ban expression, not a path with a ``Host`` header: Plone now sends
+  ``POST /ban`` with a single ``obj.http.x-url`` regex. The regex matches the page and
+  what is under it in the site, as Traefik's Virtual Host Monster URL. The
+  proxy sends it to every cache pod. Without the variable, the bans go to the
+  Puppet Varnish as before.
+  [remdub]
+
 
 2.0.0 (2026-11-19)
 ------------------

@@ -2,6 +2,7 @@
 
 from imio.smartweb.common.caching import BAN_TIMEOUT
 from imio.smartweb.common.caching import ban_physicalpath
+from imio.smartweb.common.caching import vinyl_ban_expression
 from imio.smartweb.common.testing import IMIO_SMARTWEB_COMMON_FUNCTIONAL_TESTING
 from plone.app.caching.interfaces import IETagValue
 from unittest.mock import Mock
@@ -9,6 +10,7 @@ from unittest.mock import patch
 from zope.component import getMultiAdapter
 
 import os
+import re
 import requests
 import transaction
 import unittest
@@ -206,6 +208,78 @@ class TestBanPhysicalpath(unittest.TestCase):
         self.assertEqual(mock_request.call_count, 2)
         self.assertEqual(mock_request.call_args[0][1], "http://10.0.0.2/en")
 
+    @patch("imio.smartweb.common.caching.requests.post")
+    @patch("imio.smartweb.common.caching.requests.request")
+    @patch("imio.smartweb.common.caching.api.portal.get")
+    def test_cloud_vinyl_bans_through_invalidation_proxy(
+        self, mock_portal_get, mock_request, mock_post
+    ):
+        mock_portal_get.return_value = self._make_portal()
+        mock_post.return_value = Mock(status_code=200)
+        with patch.dict(
+            os.environ,
+            {
+                "CACHING_SERVERS": "cache-invalidation.smartweb:8090",
+                "CACHING_SERVERS_TYPE": "cloud-vinyl",
+                "WEBSITE_HOSTNAME": "www.kamoulox.be",
+            },
+        ):
+            ban_physicalpath(None, ("", "Plone", "en", "news"))
+        mock_post.assert_not_called()
+        transaction.commit()
+        mock_request.assert_not_called()
+        args, kwargs = mock_post.call_args
+        self.assertEqual(args[0], "http://cache-invalidation.smartweb:8090/ban")
+        self.assertEqual(
+            kwargs["json"],
+            {
+                "expression": vinyl_ban_expression(
+                    "www.kamoulox.be", "/Plone", "en/news"
+                )
+            },
+        )
+        self.assertNotIn("headers", kwargs)
+        self.assertEqual(kwargs["timeout"], BAN_TIMEOUT)
+
+    @patch("imio.smartweb.common.caching.requests.post")
+    @patch("imio.smartweb.common.caching.api.portal.get")
+    def test_cloud_vinyl_no_ban_when_transaction_aborted(
+        self, mock_portal_get, mock_post
+    ):
+        mock_portal_get.return_value = self._make_portal()
+        with patch.dict(
+            os.environ,
+            {"CACHING_SERVERS": "10.0.0.1", "CACHING_SERVERS_TYPE": "cloud-vinyl"},
+        ):
+            ban_physicalpath(None, ("", "Plone", "en"))
+        transaction.abort()
+        transaction.commit()
+        mock_post.assert_not_called()
+
+    @patch("imio.smartweb.common.caching.logger")
+    @patch("imio.smartweb.common.caching.requests.post")
+    @patch("imio.smartweb.common.caching.api.portal.get")
+    def test_cloud_vinyl_logs_partial_and_failed_bans(
+        self, mock_portal_get, mock_post, mock_logger
+    ):
+        mock_portal_get.return_value = self._make_portal()
+        mock_post.side_effect = [
+            requests.exceptions.ConnectTimeout(),
+            Mock(status_code=207, text='{"status": "partial"}'),
+        ]
+        with patch.dict(
+            os.environ,
+            {
+                "CACHING_SERVERS": "10.0.0.1 10.0.0.2",
+                "CACHING_SERVERS_TYPE": "cloud-vinyl",
+            },
+        ):
+            ban_physicalpath(None, ("", "Plone", "en"))
+        transaction.commit()
+        self.assertEqual(mock_post.call_count, 2)
+        mock_logger.exception.assert_called_once()
+        self.assertIn("207", mock_logger.error.call_args[0][0])
+
     def _last_ban_etag(self):
         return getMultiAdapter(
             (self.layer["portal"], self.layer["request"]), IETagValue, name="lastBan"
@@ -223,3 +297,50 @@ class TestBanPhysicalpath(unittest.TestCase):
         self.assertIsNotNone(first_ban)
         ban_physicalpath(None, ("", "Plone", "en"))
         self.assertNotEqual(self._last_ban_etag(), first_ban)
+
+
+class TestVinylBanExpression(unittest.TestCase):
+    """The expression must match the cached URLs, which Traefik's VHM rewrote"""
+
+    def _matches(self, expression, url):
+        header, operator, regex = expression.split(" ")
+        self.assertEqual((header, operator), ("obj.http.x-url", "~"))
+        return re.search(regex, url) is not None
+
+    def _vhm(self, path, host="www.kamoulox.be"):
+        return f"/VirtualHostBase/https/{host}:443/Plone/VirtualHostRoot/{path}"
+
+    def test_bans_the_path_and_what_is_under_it(self):
+        expression = vinyl_ban_expression("www.kamoulox.be", "/Plone", "en/news")
+        self.assertTrue(self._matches(expression, self._vhm("en/news")))
+        self.assertTrue(self._matches(expression, self._vhm("en/news/")))
+        self.assertTrue(self._matches(expression, self._vhm("en/news/article")))
+        self.assertTrue(self._matches(expression, self._vhm("en/news?b_start=20")))
+
+    def test_spares_siblings_and_other_sites(self):
+        expression = vinyl_ban_expression("www.kamoulox.be", "/Plone", "en/news")
+        self.assertFalse(self._matches(expression, self._vhm("en/newsletter")))
+        self.assertFalse(self._matches(expression, self._vhm("en")))
+        self.assertFalse(
+            self._matches(expression, self._vhm("en/news", host="www.other.be"))
+        )
+        self.assertFalse(
+            self._matches(expression, self._vhm("en/news", host="wwwXkamoulox.be"))
+        )
+
+    def test_empty_path_bans_the_whole_site(self):
+        expression = vinyl_ban_expression("www.kamoulox.be", "/Plone", "")
+        self.assertTrue(self._matches(expression, self._vhm("")))
+        self.assertTrue(self._matches(expression, self._vhm("en/news/article")))
+        self.assertFalse(self._matches(expression, self._vhm("", host="www.other.be")))
+
+    def test_fits_the_proxy_and_the_varnish_cli(self):
+        # One clause with no space (cloud-vinyl's ban allowlist), no backslash
+        # (an invalid escape on the Varnish CLI)
+        expression = vinyl_ban_expression(
+            "www.kamoulox.be", "/Plone", "en/file.pdf/(1)$"
+        )
+        self.assertEqual(len(expression.split(" ")), 3)
+        self.assertNotIn("\\", expression)
+        self.assertTrue(self._matches(expression, self._vhm("en/file.pdf/(1)$")))
+        self.assertFalse(self._matches(expression, self._vhm("en/fileXpdf/(1)$")))
