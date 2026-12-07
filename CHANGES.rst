@@ -2,7 +2,7 @@ Changelog
 =========
 
 
-2.0.1 (unreleased)
+2.0.1 (2026-12-07)
 ------------------
 
 - Let collective.taxonomy's ``TaxonomySelectWidget`` run on z3c.form 6.2, which
