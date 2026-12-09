@@ -2,7 +2,7 @@ Changelog
 =========
 
 
-2.0.2 (unreleased)
+2.0.2 (2026-12-09)
 ------------------
 
 - Add the ``@ban-site-cache`` endpoint (``POST`` on the site root, Manager only).
