@@ -28,4 +28,13 @@
       layer="imio.smartweb.common.interfaces.IImioSmartwebCommonLayer"
       />
 
+  <plone:service
+      name="@ban-site-cache"
+      method="POST"
+      for="plone.base.interfaces.IPloneSiteRoot"
+      factory=".ban_site_cache.BanSiteCache"
+      permission="cmf.ManagePortal"
+      layer="imio.smartweb.common.interfaces.IImioSmartwebCommonLayer"
+      />
+
 </configure>
