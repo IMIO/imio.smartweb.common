@@ -5,7 +5,12 @@ Changelog
 2.0.2 (unreleased)
 ------------------
 
-- Nothing changed yet.
+- Add the ``@ban-site-cache`` endpoint (``POST`` on the site root, Manager only).
+  It bans the whole site from the HTTP cache through ``ban_physicalpath``, so a
+  CI job can clear the cache after a theme upload without Rundeck. With
+  cloud-vinyl it bans every cached object of the site; on the Puppet Varnish,
+  ``BAN /`` only bans HTML pages.
+  [remdub]
 
 
 2.0.1 (2026-12-07)
