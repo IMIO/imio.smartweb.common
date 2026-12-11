@@ -14,8 +14,10 @@ jQuery(document).ready(function ($) {
     if (data.length == 0) $('#gdpr-consent-banner').remove();
     else {
         $('#gdpr-consent-banner').show();
-        // Focus on 'Accept all' submit button for a11y
-        $('#gdpr-consent-banner').find("input[type='submit']:first").focus();
+        // Focus the banner, not 'Accept all': screen readers read the
+        // explanation first, Enter no longer accepts everything, and the next
+        // Tab reaches the three choices on an equal footing.
+        $('#gdpr-consent-banner').trigger('focus');
     }
   });
 
