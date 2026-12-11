@@ -5,7 +5,11 @@ Changelog
 2.0.3 (unreleased)
 ------------------
 
-- Nothing changed yet.
+- WEB-4549 : Cookie banner: give the focus to the banner itself instead of the
+  "Accept all" button when it opens. Screen readers now read the explanation
+  first (``role="region"``, ``aria-label``, ``aria-describedby``), Enter no
+  longer accepts all cookies, and the three choices stay on an equal footing.
+  [thomlamb]
 
 
 2.0.2 (2026-12-09)

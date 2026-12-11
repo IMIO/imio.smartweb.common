@@ -1,8 +1,13 @@
 <div id="gdpr-consent-banner" i18n:domain="imio.smartweb"
+     role="region"
+     aria-label="Cookies preferences"
+     aria-describedby="gdpr-consent-text"
+     tabindex="-1"
+     i18n:attributes="aria-label"
      tal:define="portal_state context/@@plone_portal_state;
                  navigation_root_url portal_state/navigation_root_url;">
 
-    <span i18n:translate="">
+    <span id="gdpr-consent-text" i18n:translate="">
         This site uses cookies to provide you with an optimal experience
         (playing videos, displaying maps and content from social networks in particular).
     </span>
