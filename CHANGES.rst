@@ -2,7 +2,7 @@ Changelog
 =========
 
 
-2.0.3 (unreleased)
+2.0.3 (2026-12-11)
 ------------------
 
 - WEB-4549 : Cookie banner: give the focus to the banner itself instead of the
